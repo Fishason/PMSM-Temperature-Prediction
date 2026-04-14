@@ -1,0 +1,16 @@
+feature
+u_q
+coolant
+stator_winding
+u_d
+stator_tooth
+motor_speed
+i_d
+i_q
+stator_yoke
+ambient
+current_magnitude
+voltage_magnitude
+apparent_power
+stator_coolant_diff
+coolant_ambient_diff

@@ -1,0 +1,3 @@
+Method,n_clusters,Silhouette Score
+K-Means,8,0.3025767207145691
+Agglomerative (average),3,0.23833444714546204
