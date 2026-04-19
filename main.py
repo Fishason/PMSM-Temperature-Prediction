@@ -95,18 +95,20 @@ def main():
     # This is explicitly allowed by the course: "If the dataset is too
     # large, sampling is allowed if you maintain the significant number
     # of examples in the sampled dataset."
-    n_full = len(df_raw)
-    print(f"\n[INFO] Sampling {GLOBAL_SAMPLE_SIZE} rows from {n_full} "
+    n_original_rows = len(df_raw)  # Keep for split_summary export
+    print(f"\n[INFO] Sampling {GLOBAL_SAMPLE_SIZE} rows from {n_original_rows} "
           f"(stratified by profile_id)...")
     df_raw = df_raw.groupby("profile_id", group_keys=False).apply(
         lambda g: g.sample(
-            n=min(len(g), max(50, int(GLOBAL_SAMPLE_SIZE * len(g) / n_full))),
+            n=min(len(g), max(50, int(GLOBAL_SAMPLE_SIZE * len(g) / n_original_rows))),
             random_state=RANDOM_SEED
         )
     ).reset_index(drop=True)
     gc.collect()
-    print(f"[OK] Sampled dataset: {len(df_raw)} rows, "
-          f"{df_raw['profile_id'].nunique()} profiles preserved")
+    n_sampled_rows = len(df_raw)
+    n_total_profiles = df_raw["profile_id"].nunique()
+    print(f"[OK] Sampled dataset: {n_sampled_rows} rows, "
+          f"{n_total_profiles} profiles preserved")
 
     # ================================================================
     # PHASE 2: EXPLORATORY DATA ANALYSIS
@@ -204,9 +206,13 @@ def main():
     print("[SAVED] ridge_coefficients.csv")
 
     # Auto-export split summary for reproducibility
+    # Includes original/sampled row counts so the report can cite them directly
     split_summary = pd.DataFrame([{
+        "n_original_rows": n_original_rows,
+        "n_sampled_rows": n_sampled_rows,
         "n_train_samples": len(X_train_scaled),
         "n_test_samples": len(X_test_scaled),
+        "n_total_profiles": n_total_profiles,
         "n_train_profiles": len(np.unique(train_groups)),
         "n_test_profiles": int(profile_ids.iloc[test_idx].nunique()),
         "train_test_ratio": f"{len(X_train_scaled)/(len(X_train_scaled)+len(X_test_scaled))*100:.1f}/"
