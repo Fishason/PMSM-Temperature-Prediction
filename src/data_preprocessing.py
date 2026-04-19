@@ -248,7 +248,9 @@ def split_by_session(df, profile_ids):
     else:
         print("[OK] No session overlap between train and test sets.")
 
-    return X_train, X_test, y_train, y_test, feature_names, train_idx, test_idx
+    # Return training group labels too — needed for GroupKFold during tuning
+    train_groups = profile_ids.iloc[train_idx].values
+    return X_train, X_test, y_train, y_test, feature_names, train_idx, test_idx, train_groups
 
 
 def standardize_features(X_train, X_test):

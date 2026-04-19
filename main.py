@@ -135,7 +135,7 @@ def main():
     print("# PHASE 4: TRAIN/TEST SPLIT AND STANDARDIZATION")
     print(f"{'#' * 70}")
 
-    X_train, X_test, y_train, y_test, feature_names, train_idx, test_idx = \
+    X_train, X_test, y_train, y_test, feature_names, train_idx, test_idx, train_groups = \
         split_by_session(df_features, profile_ids)
     X_train_scaled, X_test_scaled, scaler = standardize_features(X_train, X_test)
 
@@ -165,7 +165,7 @@ def main():
     print("# PHASE 6: PREDICTIVE ANALYTICS - REGRESSION MODELS")
     print(f"{'#' * 70}")
 
-    model_results = train_all_models(X_train_scaled, y_train, X_test_scaled, y_test)
+    model_results = train_all_models(X_train_scaled, y_train, X_test_scaled, y_test, train_groups)
 
     # ================================================================
     # PHASE 7: EVALUATION AND VISUALIZATION
@@ -185,6 +185,47 @@ def main():
     rf_result = [r for r in model_results if r["name"] == "Random Forest"][0]
     if "feature_importances" in rf_result:
         plot_feature_importance(rf_result["feature_importances"], feature_names)
+        # Auto-export full RF importance table for report writing
+        rf_imp_df = pd.DataFrame({
+            "feature": feature_names,
+            "importance": rf_result["feature_importances"]
+        }).sort_values("importance", ascending=False).reset_index(drop=True)
+        rf_imp_df.to_csv(os.path.join(TABLES_DIR, "rf_feature_importance.csv"), index=False)
+        print("[SAVED] rf_feature_importance.csv")
+
+    # Auto-export Ridge coefficient table
+    ridge_result = [r for r in model_results if r["name"] == "Ridge Regression"][0]
+    ridge_coef_df = pd.DataFrame({
+        "feature": feature_names,
+        "coefficient": ridge_result["model"].coef_,
+        "abs_coefficient": np.abs(ridge_result["model"].coef_)
+    }).sort_values("abs_coefficient", ascending=False).reset_index(drop=True)
+    ridge_coef_df.to_csv(os.path.join(TABLES_DIR, "ridge_coefficients.csv"), index=False)
+    print("[SAVED] ridge_coefficients.csv")
+
+    # Auto-export split summary for reproducibility
+    split_summary = pd.DataFrame([{
+        "n_train_samples": len(X_train_scaled),
+        "n_test_samples": len(X_test_scaled),
+        "n_train_profiles": len(np.unique(train_groups)),
+        "n_test_profiles": int(profile_ids.iloc[test_idx].nunique()),
+        "train_test_ratio": f"{len(X_train_scaled)/(len(X_train_scaled)+len(X_test_scaled))*100:.1f}/"
+                            f"{len(X_test_scaled)/(len(X_train_scaled)+len(X_test_scaled))*100:.1f}",
+        "train_profiles": str(sorted(np.unique(train_groups).tolist())),
+        "test_profiles": str(sorted(profile_ids.iloc[test_idx].unique().tolist())),
+    }])
+    split_summary.to_csv(os.path.join(TABLES_DIR, "split_summary.csv"), index=False)
+    print("[SAVED] split_summary.csv")
+
+    # Auto-export cluster size summary
+    cluster_labels = kmeans_results["labels"]
+    cluster_sizes = pd.DataFrame([{
+        "cluster": int(c),
+        "n_samples": int((cluster_labels == c).sum()),
+        "percentage": f"{(cluster_labels == c).sum() / len(cluster_labels) * 100:.1f}%"
+    } for c in range(kmeans_results["best_k"])])
+    cluster_sizes.to_csv(os.path.join(TABLES_DIR, "cluster_sizes.csv"), index=False)
+    print("[SAVED] cluster_sizes.csv")
 
     # Hyperparameter tuning visualization
     plot_hyperparameter_tuning(model_results)

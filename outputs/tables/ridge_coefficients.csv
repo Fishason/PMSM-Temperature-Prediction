@@ -1,0 +1,16 @@
+feature,coefficient,abs_coefficient
+coolant,581.0202,581.0202
+coolant_ambient_diff,-576.0,576.0
+stator_tooth,88.498955,88.498955
+ambient,-51.506138,51.506138
+stator_yoke,-32.621643,32.621643
+stator_coolant_diff,-22.440262,22.440262
+stator_winding,-18.148203,18.148203
+u_q,-5.916407,5.916407
+motor_speed,5.748801,5.748801
+i_d,4.0602627,4.0602627
+apparent_power,1.8111414,1.8111414
+u_d,-0.657828,0.657828
+current_magnitude,-0.6510788,0.6510788
+voltage_magnitude,-0.22009216,0.22009216
+i_q,-0.12289452,0.12289452

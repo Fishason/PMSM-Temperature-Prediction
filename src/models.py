@@ -26,7 +26,7 @@ import time
 from sklearn.linear_model import Ridge
 from sklearn.neighbors import KNeighborsRegressor
 from sklearn.ensemble import RandomForestRegressor
-from sklearn.model_selection import GridSearchCV, cross_val_score
+from sklearn.model_selection import GridSearchCV, GroupKFold, cross_val_score
 
 import sys
 import os
@@ -38,9 +38,26 @@ from config import (
 from src.data_preprocessing import sample_data
 
 
-def train_ridge_regression(X_train, y_train, X_test, y_test):
+def _make_cv(train_groups):
     """
-    Train Ridge Regression with cross-validated hyperparameter tuning.
+    Build a GroupKFold cross-validator if group labels are provided,
+    otherwise fall back to standard k-fold.
+
+    Why GroupKFold?
+      Even though the outer train/test split is session-level, vanilla k-fold
+      inside GridSearchCV would still mix samples from the same profile_id
+      across train/validation folds, causing within-tuning data leakage.
+      GroupKFold guarantees no profile appears in both train and validation
+      of any fold, making the entire pipeline session-aware end-to-end.
+    """
+    if train_groups is not None:
+        return GroupKFold(n_splits=CV_FOLDS)
+    return CV_FOLDS
+
+
+def train_ridge_regression(X_train, y_train, X_test, y_test, train_groups=None):
+    """
+    Train Ridge Regression with group-aware cross-validated hyperparameter tuning.
 
     Ridge regression adds an L2 penalty (alpha * ||w||²) to ordinary least
     squares. This shrinks coefficients toward zero, reducing overfitting
@@ -57,6 +74,9 @@ def train_ridge_regression(X_train, y_train, X_test, y_test):
         Standardized feature matrices.
     y_train, y_test : np.ndarray
         Target vectors.
+    train_groups : np.ndarray, optional
+        Profile_id for each training sample. When provided, GroupKFold is used
+        for CV so that no profile appears in both train and validation folds.
 
     Returns
     -------
@@ -69,17 +89,22 @@ def train_ridge_regression(X_train, y_train, X_test, y_test):
 
     start_time = time.time()
 
+    # GroupKFold prevents session leakage during hyperparameter tuning
+    cv = _make_cv(train_groups)
+    cv_label = "GroupKFold" if train_groups is not None else "KFold"
+    print(f"  CV strategy: {cv_label} ({CV_FOLDS} folds)")
+
     # GridSearchCV to find optimal alpha
     ridge = Ridge(random_state=RANDOM_SEED)
     grid_search = GridSearchCV(
         ridge,
         RIDGE_PARAM_GRID,
-        cv=CV_FOLDS,
+        cv=cv,
         scoring="neg_mean_squared_error",
         return_train_score=True,
         n_jobs=1
     )
-    grid_search.fit(X_train, y_train)
+    grid_search.fit(X_train, y_train, groups=train_groups)
 
     best_model = grid_search.best_estimator_
     y_pred = best_model.predict(X_test)
@@ -115,7 +140,7 @@ def train_ridge_regression(X_train, y_train, X_test, y_test):
     }
 
 
-def train_knn_regressor(X_train, y_train, X_test, y_test):
+def train_knn_regressor(X_train, y_train, X_test, y_test, train_groups=None):
     """
     Train KNN Regressor with cross-validated hyperparameter tuning.
 
@@ -146,22 +171,34 @@ def train_knn_regressor(X_train, y_train, X_test, y_test):
     print("MODEL 2: KNN Regressor")
     print("-" * 50)
 
-    # Sample training data for computational feasibility
-    X_train_s, y_train_s = sample_data(X_train, y_train, KNN_SAMPLE_SIZE)
+    # Sample training data for computational feasibility (KNN GridSearch is O(n^2))
+    # We must sample groups consistently with X/y to keep GroupKFold valid
+    if train_groups is not None and len(X_train) > KNN_SAMPLE_SIZE:
+        rng = np.random.RandomState(RANDOM_SEED)
+        idx = rng.choice(len(X_train), size=KNN_SAMPLE_SIZE, replace=False)
+        X_train_s, y_train_s = X_train[idx], y_train[idx]
+        groups_s = train_groups[idx]
+    else:
+        X_train_s, y_train_s = sample_data(X_train, y_train, KNN_SAMPLE_SIZE)
+        groups_s = None
     print(f"  Using {len(X_train_s)} training samples (sampled from {len(X_train)})")
 
     start_time = time.time()
+
+    cv = _make_cv(groups_s)
+    cv_label = "GroupKFold" if groups_s is not None else "KFold"
+    print(f"  CV strategy: {cv_label} ({CV_FOLDS} folds)")
 
     knn = KNeighborsRegressor(n_jobs=1)
     grid_search = GridSearchCV(
         knn,
         KNN_PARAM_GRID,
-        cv=CV_FOLDS,
+        cv=cv,
         scoring="neg_mean_squared_error",
         return_train_score=True,
         n_jobs=1
     )
-    grid_search.fit(X_train_s, y_train_s)
+    grid_search.fit(X_train_s, y_train_s, groups=groups_s)
 
     best_model = grid_search.best_estimator_
 
@@ -195,7 +232,7 @@ def train_knn_regressor(X_train, y_train, X_test, y_test):
     }
 
 
-def train_random_forest(X_train, y_train, X_test, y_test):
+def train_random_forest(X_train, y_train, X_test, y_test, train_groups=None):
     """
     Train Random Forest Regressor with cross-validated hyperparameter tuning.
 
@@ -226,16 +263,20 @@ def train_random_forest(X_train, y_train, X_test, y_test):
 
     start_time = time.time()
 
+    cv = _make_cv(train_groups)
+    cv_label = "GroupKFold" if train_groups is not None else "KFold"
+    print(f"  CV strategy: {cv_label} ({CV_FOLDS} folds)")
+
     rf = RandomForestRegressor(random_state=RANDOM_SEED, n_jobs=1)
     grid_search = GridSearchCV(
         rf,
         RF_PARAM_GRID,
-        cv=CV_FOLDS,
+        cv=cv,
         scoring="neg_mean_squared_error",
         return_train_score=True,
         n_jobs=1
     )
-    grid_search.fit(X_train, y_train)
+    grid_search.fit(X_train, y_train, groups=train_groups)
 
     best_model = grid_search.best_estimator_
     best_params = grid_search.best_params_
@@ -274,9 +315,9 @@ def train_random_forest(X_train, y_train, X_test, y_test):
     }
 
 
-def train_all_models(X_train, y_train, X_test, y_test):
+def train_all_models(X_train, y_train, X_test, y_test, train_groups=None):
     """
-    Train all three regression models and return results.
+    Train all three regression models with group-aware CV (if groups provided).
 
     Parameters
     ----------
@@ -284,6 +325,8 @@ def train_all_models(X_train, y_train, X_test, y_test):
         Standardized feature matrices.
     y_train, y_test : np.ndarray
         Target vectors.
+    train_groups : np.ndarray, optional
+        Profile_id for each training sample. Enables GroupKFold CV.
 
     Returns
     -------
@@ -295,8 +338,8 @@ def train_all_models(X_train, y_train, X_test, y_test):
     print("=" * 60)
 
     results = []
-    results.append(train_ridge_regression(X_train, y_train, X_test, y_test))
-    results.append(train_knn_regressor(X_train, y_train, X_test, y_test))
-    results.append(train_random_forest(X_train, y_train, X_test, y_test))
+    results.append(train_ridge_regression(X_train, y_train, X_test, y_test, train_groups))
+    results.append(train_knn_regressor(X_train, y_train, X_test, y_test, train_groups))
+    results.append(train_random_forest(X_train, y_train, X_test, y_test, train_groups))
 
     return results
