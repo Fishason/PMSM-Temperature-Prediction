@@ -1,4 +1,16 @@
+# PMSM Motor Temperature Prediction - Python Dependencies
+# Tested with Python 3.10 on Ubuntu 22.04
+
+# Core data manipulation
 pandas>=1.5.0
 numpy>=1.23.0
+
+# Machine learning
 scikit-learn>=1.2.0
+
+# Visualization
 matplotlib>=3.6.0
+
+# Optional: only required if running pipeline_demo.ipynb
+# jupyter>=1.0.0
+# nbconvert>=7.0.0
